@@ -1,0 +1,15 @@
+#include <winresrc.h>
+#include "resource.h"
+
+/* Application icon */
+IDI_APP_ICON ICON "asus_fn.ico"
+
+/* Official ASUS-signed ATK0100 ACPI driver (64-bit) from ATKPackage 1.0.0003 */
+IDR_ATK64_INF RCDATA "drivers/x64/ATK0100.INF"
+IDR_ATK64_CAT RCDATA "drivers/x64/ATK0100.cat"
+IDR_ATK64_SYS RCDATA "drivers/x64/ATK64AMD.sys"
+
+/* Official ASUS-signed ATK0100 ACPI driver (32-bit) from ATKPackage 1.0.0003 */
+IDR_ATK32_INF RCDATA "drivers/x86/ATK0100.INF"
+IDR_ATK32_CAT RCDATA "drivers/x86/ATK0100.cat"
+IDR_ATK32_SYS RCDATA "drivers/x86/ATKACPI.sys"
