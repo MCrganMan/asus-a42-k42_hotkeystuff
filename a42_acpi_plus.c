@@ -1,9 +1,9 @@
 /*
- * asus_fn_listener.c
+ * a42_acpi_plus.c — A42 ACPI+ v1.5
  *
  * Self-contained background Windows tray utility + native Windows flyouts +
- * Wireless LED sync + Airplane Mode toggle for ASUS laptops using the ATK0100
- * ACPI interface (verified against ASUS A42F ATKPackage 1.0.0003:
+ * Wireless LED sync + Airplane Mode toggle for ASUS A42F laptops using the
+ * ATK0100 ACPI interface (verified against ASUS A42F ATKPackage 1.0.0003:
  * ATK64AMD.sys, atkacpi.sys, and HControl.exe).
  *
  * Features:
@@ -29,15 +29,7 @@
  *     Fn keys (Touchpad, LCD Backlight, Power4Gear, Splendid, Camera, etc.).
  *
  * Build (MinGW-w64):
- *   x86_64-w64-mingw32-windres atk_driver.rc -O coff -o atk_driver_x64.o
- *   x86_64-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror -s -mwindows -static-libgcc \
- *       asus_fn_listener.c atk_driver_x64.o -o asus_fn_listener_x64.exe \
- *       -luser32 -lgdi32 -ladvapi32 -lshell32 -lole32
- *
- *   i686-w64-mingw32-windres atk_driver.rc -O coff -o atk_driver_x86.o
- *   i686-w64-mingw32-gcc -std=c11 -O2 -Wall -Wextra -Werror -s -mwindows -static-libgcc \
- *       asus_fn_listener.c atk_driver_x86.o -o asus_fn_listener_x86.exe \
- *       -luser32 -lgdi32 -ladvapi32 -lshell32 -lole32
+ *   make
  */
 
 #define _CRT_SECURE_NO_WARNINGS
@@ -62,9 +54,14 @@
 #define ATK_HCONTROL_WND_TITLE   "HotkeyForm"
 #define ATK_BROADCAST_MSG_NAME   "ACPI Notification through ATKHotkey from BIOS"
 
-#define APP_MUTEX_NAME           L"Local\\AsusFnListenerBgSingleInstance"
+#define APP_DISPLAY_NAME         L"A42 ACPI+"
+#define APP_VERSION_STR          L"1.5"
+#define APP_WND_CLASS            L"A42AcpiPlusTopWnd"
+#define APP_LEGACY_WND_CLASS     L"AsusFnListenerTopWnd"
+#define APP_MUTEX_NAME           L"Local\\A42AcpiPlusBgSingleInstance"
 #define APP_RUN_REG_SUBKEY       L"Software\\Microsoft\\Windows\\CurrentVersion\\Run"
-#define APP_RUN_REG_VALUE        L"AsusFnListener"
+#define APP_RUN_REG_VALUE        L"A42AcpiPlus"
+#define APP_LEGACY_RUN_REG_VALUE L"AsusFnListener"
 
 #define IOCTL_ATK_REGISTER_EVENT 0x00222400u
 #define IOCTL_ATK_EVAL_ACPI      0x00222404u
@@ -99,6 +96,7 @@
 #define WM_APP_TRAYICON          (WM_APP + 2)
 
 /* Tray menu command IDs */
+#define IDM_OPEN_CONFIGURATOR    1000
 #define IDM_STATUS               1001
 #define IDM_LAST_EVENT           1002
 #define IDM_TOGGLE_OSD           1003
@@ -551,6 +549,7 @@ static BOOL remove_hklm_autostart_elevated(void) {
         return FALSE;
     }
     LONG rc = RegDeleteValueW(hKey, APP_RUN_REG_VALUE);
+    RegDeleteValueW(hKey, APP_LEGACY_RUN_REG_VALUE);
     RegCloseKey(hKey);
     return (rc == ERROR_SUCCESS || rc == ERROR_FILE_NOT_FOUND);
 }
@@ -562,6 +561,7 @@ static BOOL is_autostart_enabled(void) {
 static void set_autostart_enabled(BOOL enable) {
     HKEY hKey = NULL;
     if (RegOpenKeyExW(HKEY_CURRENT_USER, APP_RUN_REG_SUBKEY, 0, KEY_SET_VALUE, &hKey) == ERROR_SUCCESS) {
+        RegDeleteValueW(hKey, APP_LEGACY_RUN_REG_VALUE);
         if (enable) {
             if (!is_autostart_in_hive(HKEY_LOCAL_MACHINE)) {
                 WCHAR exePath[MAX_PATH];
@@ -901,7 +901,7 @@ static void show_wled_diagnostics(HWND hwnd) {
     if (hDev == INVALID_HANDLE_VALUE) {
         MessageBoxW(hwnd,
                     L"Could not open \\\\.\\ATKACPI.\nMake sure the signed ATK0100 driver is installed.",
-                    L"ASUS Wireless LED Diagnostics", MB_OK | MB_ICONWARNING);
+                    L"A42 ACPI+ — Wireless LED Diagnostics", MB_OK | MB_ICONWARNING);
         return;
     }
 
@@ -972,7 +972,7 @@ static void show_wled_diagnostics(HWND hwnd) {
              okOn ? 1 : 0, (unsigned long)errOn,
              airOk ? (airplaneOn ? L"ON" : L"OFF") : L"Unknown");
 
-    MessageBoxW(hwnd, msg, L"ASUS Wireless LED Diagnostics", MB_OK | MB_ICONINFORMATION);
+    MessageBoxW(hwnd, msg, L"A42 ACPI+ — Wireless LED Diagnostics", MB_OK | MB_ICONINFORMATION);
 }
 
 /* ---- Windows Airplane Mode Control (COM IRadioManager + Registry fallback) ---- */
@@ -1593,7 +1593,7 @@ static void osd_create(HINSTANCE hInst) {
     memset(&wc, 0, sizeof(wc));
     wc.lpfnWndProc   = osd_wndproc;
     wc.hInstance     = hInst;
-    wc.lpszClassName = L"AsusFnFluentFlyoutWnd";
+    wc.lpszClassName = L"A42AcpiPlusFlyoutWnd";
     RegisterClassW(&wc);
 
     g_osd_hwnd = CreateWindowExW(
@@ -1640,81 +1640,49 @@ static void osd_show(OsdIconKind icon, const WCHAR *title, const WCHAR *sub, int
     UpdateWindow(g_osd_hwnd);
 }
 
-/* ---- Programmatic "Fn" Keycap System Tray Icon ---- */
+/* ---- System Tray Icon (A42 ACPI+ Logo) & Configurator Launcher ---- */
 
-static HICON create_fn_tray_icon(void) {
-    int sz = GetSystemMetrics(SM_CXSMICON);
-    if (sz < 16) sz = 16;
+static HICON load_app_tray_icon(void) {
+    int cx = GetSystemMetrics(SM_CXSMICON);
+    int cy = GetSystemMetrics(SM_CYSMICON);
+    if (cx < 16) cx = 16;
+    if (cy < 16) cy = 16;
 
-    HDC screenDC = GetDC(NULL);
-    HDC memDC = CreateCompatibleDC(screenDC);
+    HICON hIcon = (HICON)LoadImageW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(IDI_APP_ICON),
+                                    IMAGE_ICON, cx, cy, LR_DEFAULTCOLOR);
+    if (!hIcon) {
+        hIcon = LoadIconW(GetModuleHandleW(NULL), MAKEINTRESOURCEW(IDI_APP_ICON));
+    }
+    return hIcon ? hIcon : LoadIconA(NULL, IDI_APPLICATION);
+}
 
-    BITMAPINFO bmi;
-    memset(&bmi, 0, sizeof(bmi));
-    bmi.bmiHeader.biSize        = sizeof(BITMAPINFOHEADER);
-    bmi.bmiHeader.biWidth       = sz;
-    bmi.bmiHeader.biHeight      = -sz;
-    bmi.bmiHeader.biPlanes      = 1;
-    bmi.bmiHeader.biBitCount    = 32;
-    bmi.bmiHeader.biCompression = BI_RGB;
+static BOOL launch_configurator(HWND hwnd) {
+    WCHAR exeDir[MAX_PATH];
+    if (GetModuleFileNameW(NULL, exeDir, MAX_PATH) == 0) return FALSE;
+    WCHAR *slash = wcsrchr(exeDir, L'\\');
+    if (!slash) return FALSE;
+    slash[1] = L'\0';
 
-    void *bits = NULL;
-    HBITMAP hColor = CreateDIBSection(memDC, &bmi, DIB_RGB_COLORS, &bits, NULL, 0);
-    HBITMAP hMask  = CreateBitmap(sz, sz, 1, 1, NULL);
-    HGDIOBJ oldBmp = SelectObject(memDC, hColor);
+    const WCHAR *candidates[] = {
+        L"A42AcpiPlusConfigurator.exe",
+        L"a42_acpi_plus_configurator_x64.exe",
+        L"a42_acpi_plus_configurator_x86.exe"
+    };
 
-    memset(bits, 0, (size_t)(sz * sz * 4));
-
-    HBRUSH bgBr  = CreateSolidBrush(RGB(0, 120, 212));
-    HPEN   bgPen = CreatePen(PS_SOLID, 1, RGB(120, 195, 255));
-    HGDIOBJ oldBr  = SelectObject(memDC, bgBr);
-    HGDIOBJ oldPen = SelectObject(memDC, bgPen);
-    RoundRect(memDC, 0, 0, sz, sz, sz / 3, sz / 3);
-    SelectObject(memDC, oldBr);
-    SelectObject(memDC, oldPen);
-    DeleteObject(bgBr);
-    DeleteObject(bgPen);
-
-    HFONT fnt = CreateFontW(-(sz * 10 / 16), 0, 0, 0, FW_BOLD, FALSE, FALSE, FALSE,
-                            DEFAULT_CHARSET, OUT_DEFAULT_PRECIS, CLIP_DEFAULT_PRECIS,
-                            ANTIALIASED_QUALITY, DEFAULT_PITCH | FF_SWISS, L"Segoe UI");
-    HGDIOBJ oldFnt = SelectObject(memDC, fnt);
-    SetBkMode(memDC, TRANSPARENT);
-    SetTextColor(memDC, RGB(255, 255, 255));
-    RECT rc = { 0, 0, sz, sz };
-    DrawTextW(memDC, L"Fn", 2, &rc, DT_CENTER | DT_VCENTER | DT_SINGLELINE);
-    SelectObject(memDC, oldFnt);
-    DeleteObject(fnt);
-
-    DWORD *px = (DWORD *)bits;
-    for (int y = 0; y < sz; y++) {
-        for (int x = 0; x < sz; x++) {
-            DWORD c = px[y * sz + x];
-            if ((c & 0x00FFFFFFu) != 0) {
-                px[y * sz + x] = c | 0xFF000000u;
-            }
+    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
+        WCHAR cfgPath[MAX_PATH * 2];
+        swprintf(cfgPath, MAX_PATH * 2, L"%ls%ls", exeDir, candidates[i]);
+        if (GetFileAttributesW(cfgPath) != INVALID_FILE_ATTRIBUTES) {
+            HINSTANCE res = ShellExecuteW(hwnd, L"open", cfgPath, NULL, exeDir, SW_SHOWNORMAL);
+            return ((INT_PTR)res > 32);
         }
     }
-
-    SelectObject(memDC, oldBmp);
-    DeleteDC(memDC);
-    ReleaseDC(NULL, screenDC);
-
-    ICONINFO ii;
-    memset(&ii, 0, sizeof(ii));
-    ii.fIcon    = TRUE;
-    ii.hbmColor = hColor;
-    ii.hbmMask  = hMask;
-    HICON hIcon = CreateIconIndirect(&ii);
-
-    DeleteObject(hColor);
-    DeleteObject(hMask);
-    return hIcon ? hIcon : LoadIconA(NULL, IDI_APPLICATION);
+    return FALSE;
 }
 
 static void tray_add(HWND hwnd) {
     if (g_tray_added) return;
-    g_tray_icon = create_fn_tray_icon();
+    g_tray_icon = load_app_tray_icon();
 
     NOTIFYICONDATAW nid;
     memset(&nid, 0, sizeof(nid));
@@ -1724,7 +1692,7 @@ static void tray_add(HWND hwnd) {
     nid.uFlags           = NIF_ICON | NIF_MESSAGE | NIF_TIP;
     nid.uCallbackMessage = WM_APP_TRAYICON;
     nid.hIcon            = g_tray_icon;
-    swprintf(nid.szTip, 128, L"ASUS Fn Listener - %ls", g_mode_label);
+    swprintf(nid.szTip, 128, L"A42 ACPI+ - %ls", g_mode_label);
 
     g_tray_added = Shell_NotifyIconW(NIM_ADD, &nid);
 }
@@ -1737,7 +1705,7 @@ static void tray_update_tooltip(void) {
     nid.hWnd   = g_hwnd;
     nid.uID    = 1;
     nid.uFlags = NIF_TIP;
-    swprintf(nid.szTip, 128, L"ASUS Fn Listener (%ls)\nLast: %ls", g_mode_label, g_last_event);
+    swprintf(nid.szTip, 128, L"A42 ACPI+ (%ls)\nLast: %ls", g_mode_label, g_last_event);
     Shell_NotifyIconW(NIM_MODIFY, &nid);
 }
 
@@ -1760,6 +1728,10 @@ static void tray_remove(void) {
 static void tray_show_menu(HWND hwnd) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
+
+    AppendMenuW(menu, MF_STRING, IDM_OPEN_CONFIGURATOR, L"Open A42 ACPI+ Configurator");
+    SetMenuDefaultItem(menu, IDM_OPEN_CONFIGURATOR, FALSE);
+    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
 
     WCHAR statusLine[160];
     swprintf(statusLine, 160, L"Mode: %ls", g_mode_label);
@@ -2366,12 +2338,19 @@ static LRESULT CALLBACK main_wndproc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             if (lParam == WM_RBUTTONUP || lParam == WM_CONTEXTMENU) {
                 tray_show_menu(hwnd);
             } else if (lParam == WM_LBUTTONDBLCLK) {
-                osd_show(ICON_GENERIC, L"ASUS Fn Listener", g_mode_label, -1);
+                if (!launch_configurator(hwnd)) {
+                    osd_show(ICON_GENERIC, APP_DISPLAY_NAME, g_mode_label, -1);
+                }
             }
             return 0;
 
         case WM_COMMAND:
             switch (LOWORD(wParam)) {
+                case IDM_OPEN_CONFIGURATOR:
+                    if (!launch_configurator(hwnd)) {
+                        osd_show(ICON_GENERIC, L"Configurator Not Found", L"A42AcpiPlusConfigurator.exe", -1);
+                    }
+                    break;
                 case IDM_TOGGLE_OSD:
                     g_show_osd = !g_show_osd;
                     if (g_show_osd) osd_show(ICON_GENERIC, L"Fallback Flyout OSD: On", L"", -1);
@@ -2521,12 +2500,15 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     detect_windows_version();
 
     if (quitRunningInstance) {
-        HWND existing = FindWindowW(L"AsusFnListenerTopWnd", NULL);
-        if (existing) {
-            PostMessageW(existing, WM_CLOSE, 0, 0);
-            for (int i = 0; i < 30; i++) {
-                Sleep(50);
-                if (!FindWindowW(L"AsusFnListenerTopWnd", NULL)) break;
+        const WCHAR *classes[] = { APP_WND_CLASS, APP_LEGACY_WND_CLASS };
+        for (size_t c = 0; c < sizeof(classes) / sizeof(classes[0]); c++) {
+            HWND existing = FindWindowW(classes[c], NULL);
+            if (existing) {
+                PostMessageW(existing, WM_CLOSE, 0, 0);
+                for (int i = 0; i < 30; i++) {
+                    Sleep(50);
+                    if (!FindWindowW(classes[c], NULL)) break;
+                }
             }
         }
         return 0;
@@ -2558,7 +2540,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
 
     if (g_console) {
         attach_optional_console();
-        printf("[INFO] ASUS Fn Listener started on Windows %lu.%lu (Build %lu, %s)\n",
+        printf("[INFO] A42 ACPI+ v1.5 started on Windows %lu.%lu (Build %lu, %s)\n",
                (unsigned long)g_win_major, (unsigned long)g_win_minor,
                (unsigned long)g_win_build, g_is_64_os ? "64-bit" : "32-bit");
         fflush(stdout);
@@ -2576,10 +2558,10 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     wc.lpfnWndProc   = main_wndproc;
     wc.hInstance     = hInst;
     wc.hIcon         = LoadIconW(hInst, MAKEINTRESOURCEW(IDI_APP_ICON));
-    wc.lpszClassName = L"AsusFnListenerTopWnd";
+    wc.lpszClassName = APP_WND_CLASS;
     RegisterClassW(&wc);
 
-    g_hwnd = CreateWindowExW(0, wc.lpszClassName, L"ASUS Fn Listener",
+    g_hwnd = CreateWindowExW(0, wc.lpszClassName, APP_DISPLAY_NAME,
                              WS_OVERLAPPED, 0, 0, 0, 0,
                              NULL, NULL, hInst, NULL);
     if (!g_hwnd) {
@@ -2642,7 +2624,7 @@ int WINAPI WinMain(HINSTANCE hInst, HINSTANCE hPrev, LPSTR lpCmd, int nShow) {
     SetTimer(g_hwnd, IDT_WLED_SYNC, 1000, NULL);
 
     tray_add(g_hwnd);
-    osd_show(ICON_GENERIC, L"ASUS Fn Listener Ready", g_mode_label, -1);
+    osd_show(ICON_GENERIC, L"A42 ACPI+ Ready", g_mode_label, -1);
 
     MSG msg;
     while (GetMessageW(&msg, NULL, 0, 0) > 0) {

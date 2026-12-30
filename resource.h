@@ -1,5 +1,5 @@
-#ifndef ASUS_FN_RESOURCE_H
-#define ASUS_FN_RESOURCE_H
+#ifndef A42_ACPI_PLUS_RESOURCE_H
+#define A42_ACPI_PLUS_RESOURCE_H
 
 /* Application icon */
 #define IDI_APP_ICON  1
@@ -14,4 +14,4 @@
 #define IDR_ATK32_CAT 202
 #define IDR_ATK32_SYS 203
 
-#endif /* ASUS_FN_RESOURCE_H */
+#endif /* A42_ACPI_PLUS_RESOURCE_H */
