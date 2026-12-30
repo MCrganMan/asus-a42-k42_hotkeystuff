@@ -4,6 +4,9 @@ A single-file background Windows tray utility for **ASUS A42F** (and other ASUS 
 
 The official ASUS-signed `ATK0100` ACPI driver packages from `ATKPackage_WIN7_32_64_100003.zip` (`ATK0100.INF`, `ATK0100.cat`, `ATK64AMD.sys` for x64 and `ATKACPI.sys` for x86) are embedded verbatim inside the `.exe`.
 
+> [!NOTE]
+> **Compatibility:** Tested on **ASUS A42F**. Other ASUS A42 models (and other `ATK0100` laptops) are **untested** — they may work if they share the same `ATK0100` ACPI interface, but behavior is not guaranteed.
+
 ## Option 1: Run the Installer (Recommended)
 
 Run **[`AsusFnListenerSetup.exe`](AsusFnListenerSetup.exe)** (universal 64-bit + 32-bit Windows installer):
