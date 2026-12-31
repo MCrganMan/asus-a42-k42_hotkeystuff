@@ -1656,28 +1656,37 @@ static HICON load_app_tray_icon(void) {
     return hIcon ? hIcon : LoadIconA(NULL, IDI_APPLICATION);
 }
 
-static BOOL launch_configurator(HWND hwnd) {
+static BOOL find_configurator_path(WCHAR *outPath, size_t outCap, WCHAR *outDir, size_t dirCap) {
     WCHAR exeDir[MAX_PATH];
     if (GetModuleFileNameW(NULL, exeDir, MAX_PATH) == 0) return FALSE;
     WCHAR *slash = wcsrchr(exeDir, L'\\');
     if (!slash) return FALSE;
     slash[1] = L'\0';
 
-    const WCHAR *candidates[] = {
-        L"A42AcpiPlusConfigurator.exe",
-        L"a42_acpi_plus_configurator_x64.exe",
-        L"a42_acpi_plus_configurator_x86.exe"
-    };
-
-    for (size_t i = 0; i < sizeof(candidates) / sizeof(candidates[0]); i++) {
-        WCHAR cfgPath[MAX_PATH * 2];
-        swprintf(cfgPath, MAX_PATH * 2, L"%ls%ls", exeDir, candidates[i]);
-        if (GetFileAttributesW(cfgPath) != INVALID_FILE_ATTRIBUTES) {
-            HINSTANCE res = ShellExecuteW(hwnd, L"open", cfgPath, NULL, exeDir, SW_SHOWNORMAL);
-            return ((INT_PTR)res > 32);
-        }
+    WCHAR cfgPath[MAX_PATH * 2];
+    swprintf(cfgPath, MAX_PATH * 2, L"%lsA42ACPIPlus_Configurator.exe", exeDir);
+    if (GetFileAttributesW(cfgPath) == INVALID_FILE_ATTRIBUTES) {
+        return FALSE;
     }
-    return FALSE;
+    if (outPath && outCap > 0) {
+        wcsncpy(outPath, cfgPath, outCap - 1);
+        outPath[outCap - 1] = L'\0';
+    }
+    if (outDir && dirCap > 0) {
+        wcsncpy(outDir, exeDir, dirCap - 1);
+        outDir[dirCap - 1] = L'\0';
+    }
+    return TRUE;
+}
+
+static BOOL launch_configurator(HWND hwnd) {
+    WCHAR cfgPath[MAX_PATH * 2];
+    WCHAR cfgDir[MAX_PATH];
+    if (!find_configurator_path(cfgPath, MAX_PATH * 2, cfgDir, MAX_PATH)) {
+        return FALSE;
+    }
+    HINSTANCE res = ShellExecuteW(hwnd, L"open", cfgPath, NULL, cfgDir, SW_SHOWNORMAL);
+    return ((INT_PTR)res > 32);
 }
 
 static void tray_add(HWND hwnd) {
@@ -1729,9 +1738,11 @@ static void tray_show_menu(HWND hwnd) {
     HMENU menu = CreatePopupMenu();
     if (!menu) return;
 
-    AppendMenuW(menu, MF_STRING, IDM_OPEN_CONFIGURATOR, L"Open A42 ACPI+ Configurator");
-    SetMenuDefaultItem(menu, IDM_OPEN_CONFIGURATOR, FALSE);
-    AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    if (find_configurator_path(NULL, 0, NULL, 0)) {
+        AppendMenuW(menu, MF_STRING, IDM_OPEN_CONFIGURATOR, L"Open A42 ACPI+ Configurator");
+        SetMenuDefaultItem(menu, IDM_OPEN_CONFIGURATOR, FALSE);
+        AppendMenuW(menu, MF_SEPARATOR, 0, NULL);
+    }
 
     WCHAR statusLine[160];
     swprintf(statusLine, 160, L"Mode: %ls", g_mode_label);
@@ -2348,7 +2359,7 @@ static LRESULT CALLBACK main_wndproc(HWND hwnd, UINT msg, WPARAM wParam, LPARAM 
             switch (LOWORD(wParam)) {
                 case IDM_OPEN_CONFIGURATOR:
                     if (!launch_configurator(hwnd)) {
-                        osd_show(ICON_GENERIC, L"Configurator Not Found", L"A42AcpiPlusConfigurator.exe", -1);
+                        osd_show(ICON_GENERIC, L"Configurator Not Found", L"A42ACPIPlus_Configurator.exe", -1);
                     }
                     break;
                 case IDM_TOGGLE_OSD:

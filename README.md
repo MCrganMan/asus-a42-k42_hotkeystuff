@@ -14,26 +14,29 @@ The official ASUS-signed `ATK0100` ACPI driver packages from `ATKPackage_WIN7_32
 ## What's New in v1.5
 
 - **Renamed to `A42 ACPI+`** with custom **ASUS A42 ACPI+** branding and logo across the executables, System Tray icon, Configurator, and setup utility.
-- **Redesigned Custom Installer (`A42AcpiPlusSetup.exe`):** Replaced the classic Microsoft-style NSIS wizard with a bespoke dark obsidian & electric-cyan single-screen Win32 setup utility.
+- **Redesigned Custom Installer (`A42ACPIPlus_Installer.exe`):** Replaced the classic Microsoft-style NSIS wizard with a bespoke dark obsidian & electric-cyan single-screen Win32 setup utility.
 - **Removed Start Menu shortcuts:** Keeps your Start Menu clean (and automatically cleans up legacy `ASUS Fn Listener` Start Menu shortcuts when upgrading).
-- **Added `A42 ACPI+ Configurator`:** Installed alongside `A42AcpiPlus.exe` and accessible directly from the System Tray menu (currently a clean blank starter window ready for future configuration features).
+- **Added `A42 ACPI+ Configurator` *(Installer-Exclusive, lives in Windows Control Panel)*:** Registered directly in **Windows Control Panel** (under **Hardware and Sound** as well as Large/Small Icons view, and searchable via Control Panel / `control /name MCrganMan.A42ACPIPlus.Configurator`), plus accessible from the System Tray menu when installed. Currently a clean blank starter window ready for future configuration features.
 
 ## Option 1: Run the Installer (Recommended)
 
-Run **[`A42AcpiPlusSetup.exe`](A42AcpiPlusSetup.exe)** (universal 64-bit + 32-bit Windows installer):
+Run **[`A42ACPIPlus_Installer.exe`](A42ACPIPlus_Installer.exe)** (universal 64-bit + 32-bit Windows installer):
 
-- Automatically detects 64-bit vs 32-bit Windows and installs `A42AcpiPlus.exe` and `A42AcpiPlusConfigurator.exe` to `C:\Program Files\A42 ACPI+`
+- Automatically detects 64-bit vs 32-bit Windows and installs `A42ACPIPlus.exe` and `A42ACPIPlus_Configurator.exe` to `C:\Program Files\A42 ACPI+`
+- Registers **A42 ACPI+ Configurator** in **Windows Control Panel** (Hardware and Sound + Icons view) — **installer-exclusive**
 - Installs/verifies the embedded official ASUS-signed `ATK0100` driver during setup (no second UAC prompt)
 - Configures **automatic startup with Windows** (`HKLM\Software\Microsoft\Windows\CurrentVersion\Run\A42AcpiPlus`, synced with the tray menu's **Start with Windows** toggle)
 - Registers a matching dark-themed uninstaller in **Windows Apps & Features / Add or Remove Programs** (`Uninstall.exe`)
 - No Start Menu shortcuts created
 - Launches silently into the System Tray once installation finishes
-- Supports unattended silent install via `A42AcpiPlusSetup.exe /S` (and silent uninstall via `Uninstall.exe /S --uninstall`)
+- Supports unattended silent install via `A42ACPIPlus_Installer.exe /S` (and silent uninstall via `Uninstall.exe /S --uninstall`)
 
-## Option 2: Portable Executables
+## Option 2: Portable (Background Utility Only)
 
-- **64-bit Windows:** [`a42_acpi_plus_x64.exe`](a42_acpi_plus_x64.exe) + [`a42_acpi_plus_configurator_x64.exe`](a42_acpi_plus_configurator_x64.exe)
-- **32-bit Windows:** [`a42_acpi_plus_x86.exe`](a42_acpi_plus_x86.exe) + [`a42_acpi_plus_configurator_x86.exe`](a42_acpi_plus_configurator_x86.exe)
+- **64-bit Windows:** [`A42ACPIPlus_Portable-x64.exe`](A42ACPIPlus_Portable-x64.exe)
+- **32-bit Windows:** [`A42ACPIPlus_Portable-x86.exe`](A42ACPIPlus_Portable-x86.exe)
+
+*(Note: `A42 ACPI+ Configurator` is exclusive to `A42ACPIPlus_Installer.exe` and lives in Windows Control Panel.)*
 
 ### Core Features
 
@@ -52,7 +55,7 @@ Run **[`A42AcpiPlusSetup.exe`](A42AcpiPlusSetup.exe)** (universal 64-bit + 32-bi
 
 ## System Tray Menu (Right-Click the `A42 ACPI+` Icon)
 
-- **Open A42 ACPI+ Configurator** (also launched by double-clicking the tray icon)
+- **Open A42 ACPI+ Configurator** *(shown when installed via `A42ACPIPlus_Installer.exe`; also in Windows Control Panel)*
 - Shows active mode and last Fn key pressed
 - **Show Fallback Fluent Flyout OSD** (toggle)
 - **Trigger Native Windows Flyouts & Actions** (toggle)
@@ -63,7 +66,7 @@ Run **[`A42AcpiPlusSetup.exe`](A42AcpiPlusSetup.exe)** (universal 64-bit + 32-bi
 - **Install/Repair Signed ATK0100 Driver**
 - **Exit**
 
-## Optional CLI Flags (`A42AcpiPlus.exe`)
+## Optional CLI Flags (`A42ACPIPlus.exe` / Portable)
 
 | Flag | Description |
 |------|-------------|

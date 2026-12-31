@@ -29,8 +29,8 @@
 #define APP_VERSION              L"1.5"
 #define APP_PUBLISHER            L"MCrganMan"
 #define APP_REPO_URL             L"https://github.com/MCrganMan/asus-a42-k42_hotkeystuff"
-#define APP_EXE_NAME             L"A42AcpiPlus.exe"
-#define CFG_EXE_NAME             L"A42AcpiPlusConfigurator.exe"
+#define APP_EXE_NAME             L"A42ACPIPlus.exe"
+#define CFG_EXE_NAME             L"A42ACPIPlus_Configurator.exe"
 #define UNINST_EXE_NAME          L"Uninstall.exe"
 
 #define APP_WND_CLASS_CORE       L"A42AcpiPlusTopWnd"
@@ -42,6 +42,16 @@
 #define REG_RUN_VAL_LEGACY       L"AsusFnListener"
 #define REG_UNINST_KEY           L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\A42AcpiPlus"
 #define REG_UNINST_KEY_LEGACY    L"Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\AsusFnListener"
+
+/* Windows Control Panel Canonical Executable Item registration (Hardware and Sound + Icons view) */
+#define CPL_CFG_GUID             L"{A42AC015-42F0-4A42-8A42-000000A42150}"
+#define CPL_CFG_CLSID_KEY        L"SOFTWARE\\Classes\\CLSID\\" CPL_CFG_GUID
+#define CPL_CFG_ICON_KEY         CPL_CFG_CLSID_KEY L"\\DefaultIcon"
+#define CPL_CFG_SHELL_KEY        CPL_CFG_CLSID_KEY L"\\Shell"
+#define CPL_CFG_OPEN_KEY         CPL_CFG_CLSID_KEY L"\\Shell\\Open"
+#define CPL_CFG_CMD_KEY          CPL_CFG_CLSID_KEY L"\\Shell\\Open\\Command"
+#define CPL_CFG_NAMESPACE_KEY    L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\ControlPanel\\NameSpace\\" CPL_CFG_GUID
+#define CPL_CFG_APP_NAME         L"MCrganMan.A42ACPIPlus.Configurator"
 
 #define SETUP_WND_CLASS          L"A42AcpiPlusCustomSetupWnd"
 
@@ -264,6 +274,8 @@ static void stop_running_instances(void) {
     const WCHAR *procs[] = {
         APP_EXE_NAME,
         CFG_EXE_NAME,
+        L"A42AcpiPlus.exe",
+        L"A42AcpiPlusConfigurator.exe",
         L"AsusFnListener.exe"
     };
     for (size_t i = 0; i < sizeof(procs) / sizeof(procs[0]); i++) {
@@ -326,6 +338,63 @@ static void reg_write_dword(HKEY hKey, const WCHAR *name, DWORD val) {
     RegSetValueExW(hKey, name, 0, REG_DWORD, (const BYTE *)&val, sizeof(val));
 }
 
+static void register_control_panel_configurator(const WCHAR *cfgPath) {
+    REGSAM view = reg_native_view();
+    HKEY hKey = NULL;
+
+    /* 1. CLSID root: Display name, InfoTip, Canonical ApplicationName, Category 2 (Hardware & Sound) */
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_CLSID_KEY, 0, NULL, 0,
+                        KEY_SET_VALUE | view, NULL, &hKey, NULL) == ERROR_SUCCESS) {
+        reg_write_sz(hKey, NULL, L"A42 ACPI+ Configurator");
+        reg_write_sz(hKey, L"InfoTip",
+                     L"Configure A42 ACPI+ hotkeys, native flyouts, and ASUS ATK0100 settings");
+        reg_write_sz(hKey, L"System.ApplicationName", CPL_CFG_APP_NAME);
+        reg_write_sz(hKey, L"System.ControlPanel.Category", L"2");
+        RegCloseKey(hKey);
+    }
+
+    /* 2. DefaultIcon: A42 ACPI+ emblem */
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_ICON_KEY, 0, NULL, 0,
+                        KEY_SET_VALUE | view, NULL, &hKey, NULL) == ERROR_SUCCESS) {
+        WCHAR iconVal[MAX_PATH * 2 + 8];
+        swprintf(iconVal, MAX_PATH * 2 + 8, L"%ls,0", cfgPath);
+        reg_write_sz(hKey, NULL, iconVal);
+        RegCloseKey(hKey);
+    }
+
+    /* 3. Shell\Open\Command: launch A42ACPIPlus_Configurator.exe */
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_CMD_KEY, 0, NULL, 0,
+                        KEY_SET_VALUE | view, NULL, &hKey, NULL) == ERROR_SUCCESS) {
+        WCHAR cmdVal[MAX_PATH * 2 + 8];
+        swprintf(cmdVal, MAX_PATH * 2 + 8, L"\"%ls\"", cfgPath);
+        reg_write_sz(hKey, NULL, cmdVal);
+        RegCloseKey(hKey);
+    }
+
+    /* 4. Control Panel NameSpace registration */
+    if (RegCreateKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_NAMESPACE_KEY, 0, NULL, 0,
+                        KEY_SET_VALUE | view, NULL, &hKey, NULL) == ERROR_SUCCESS) {
+        reg_write_sz(hKey, NULL, L"A42 ACPI+ Configurator");
+        RegCloseKey(hKey);
+    }
+
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+}
+
+static void unregister_control_panel_configurator(void) {
+    REGSAM views[2] = { reg_native_view(), g_is_64_os ? KEY_WOW64_32KEY : 0 };
+    for (int i = 0; i < (g_is_64_os ? 2 : 1); i++) {
+        REGSAM v = views[i];
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_NAMESPACE_KEY, v, 0);
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_CMD_KEY,       v, 0);
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_OPEN_KEY,      v, 0);
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_SHELL_KEY,     v, 0);
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_ICON_KEY,      v, 0);
+        RegDeleteKeyExW(HKEY_LOCAL_MACHINE, CPL_CFG_CLSID_KEY,     v, 0);
+    }
+    SHChangeNotify(SHCNE_ASSOCCHANGED, SHCNF_IDLIST, NULL, NULL);
+}
+
 static void launch_unelevated(const WCHAR *exePath) {
     WCHAR winDir[MAX_PATH] = L"C:\\Windows";
     GetWindowsDirectoryW(winDir, MAX_PATH);
@@ -367,6 +436,15 @@ static BOOL perform_install_work(void) {
                     : L"Extracting 32-bit A42 ACPI+ & Configurator...");
     ensure_dir_recursive(g_install_dir);
 
+    /* Remove any old-named binaries from earlier test builds in the same folder */
+    {
+        WCHAR oldPath[MAX_PATH * 2];
+        swprintf(oldPath, MAX_PATH * 2, L"%ls\\A42AcpiPlus.exe", g_install_dir);
+        DeleteFileW(oldPath);
+        swprintf(oldPath, MAX_PATH * 2, L"%ls\\A42AcpiPlusConfigurator.exe", g_install_dir);
+        DeleteFileW(oldPath);
+    }
+
     WCHAR appPath[MAX_PATH * 2];
     WCHAR cfgPath[MAX_PATH * 2];
     WCHAR readmePath[MAX_PATH * 2];
@@ -378,12 +456,12 @@ static BOOL perform_install_work(void) {
 
     DWORD szApp = 0, szCfg = 0, szReadme = 0;
     if (!extract_rcdata_to_file(g_is_64_os ? IDR_APP_X64 : IDR_APP_X86, appPath, &szApp)) {
-        wcsncpy(g_error_text, L"Failed to write A42AcpiPlus.exe. Check folder permissions or antivirus.", 255);
+        wcsncpy(g_error_text, L"Failed to write A42ACPIPlus.exe. Check folder permissions or antivirus.", 255);
         return FALSE;
     }
-    notify_progress(45, 1, 1, L"Extracting A42 ACPI+ Configurator...");
+    notify_progress(45, 1, 1, L"Extracting A42ACPIPlus_Configurator.exe...");
     if (!extract_rcdata_to_file(g_is_64_os ? IDR_CFG_X64 : IDR_CFG_X86, cfgPath, &szCfg)) {
-        wcsncpy(g_error_text, L"Failed to write A42AcpiPlusConfigurator.exe.", 255);
+        wcsncpy(g_error_text, L"Failed to write A42ACPIPlus_Configurator.exe.", 255);
         return FALSE;
     }
     extract_rcdata_to_file(IDR_README, readmePath, &szReadme);
@@ -416,8 +494,10 @@ static BOOL perform_install_work(void) {
         notify_progress(84, 2, 3, L"Driver installation skipped.");
     }
 
-    /* Step 3: Registry (Autostart + Apps & Features Uninstaller + Legacy cleanup) */
-    notify_progress(90, 3, 1, L"Registering Windows startup & Apps & Features entry...");
+    /* Step 3: Registry (Control Panel + Autostart + Apps & Features Uninstaller + Legacy cleanup) */
+    notify_progress(90, 3, 1, L"Registering Control Panel item, startup & uninstaller...");
+    register_control_panel_configurator(cfgPath);
+
     delete_run_entries_all();
     if (g_opt_autostart) {
         HKEY hRun = NULL;
@@ -473,7 +553,8 @@ static BOOL perform_uninstall_work(void) {
     stop_running_instances();
     notify_progress(40, 0, 2, L"Processes stopped.");
 
-    notify_progress(55, 1, 1, L"Removing Windows autostart & Apps & Features keys...");
+    notify_progress(55, 1, 1, L"Removing Control Panel item, autostart & registry entries...");
+    unregister_control_panel_configurator();
     delete_run_entries_all();
     remove_legacy_start_menu_shortcuts();
     RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REG_UNINST_KEY, reg_native_view(), 0);
@@ -482,11 +563,17 @@ static BOOL perform_uninstall_work(void) {
         RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REG_UNINST_KEY, KEY_WOW64_32KEY, 0);
         RegDeleteKeyExW(HKEY_LOCAL_MACHINE, REG_UNINST_KEY_LEGACY, KEY_WOW64_32KEY, 0);
     }
-    notify_progress(75, 1, 2, L"Registry entries removed.");
+    notify_progress(75, 1, 2, L"Registry & Control Panel entries removed.");
 
     notify_progress(85, 2, 1, L"Deleting installed binaries...");
     WCHAR fpath[MAX_PATH * 2];
-    const WCHAR *files[] = { APP_EXE_NAME, CFG_EXE_NAME, L"README.md" };
+    const WCHAR *files[] = {
+        APP_EXE_NAME,
+        CFG_EXE_NAME,
+        L"A42AcpiPlus.exe",
+        L"A42AcpiPlusConfigurator.exe",
+        L"README.md"
+    };
     for (size_t i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
         swprintf(fpath, MAX_PATH * 2, L"%ls\\%ls", g_install_dir, files[i]);
         DeleteFileW(fpath);
@@ -725,7 +812,7 @@ static void paint_hero_column(HDC hdc) {
     const WCHAR *feats[3] = {
         L"Official Signed ATK0100 Driver",
         L"Native Flyouts & Wireless LED",
-        L"Includes A42 ACPI+ Configurator"
+        L"Configurator in Control Panel"
     };
     SelectObject(hdc, fItem);
     for (int i = 0; i < 3; i++) {
@@ -883,7 +970,7 @@ static void paint_page_setup(HDC hdc) {
     SelectObject(hdc, fNote);
     SetTextColor(hdc, RGB(112, 138, 172));
     RECT rNote = { S(312), S(330), S(728), S(356) };
-    DrawTextW(hdc, L"Installs A42 ACPI+ & A42 ACPI+ Configurator  ·  No Start Menu shortcuts",
+    DrawTextW(hdc, L"Registers A42 ACPI+ Configurator in Control Panel  ·  No Start Menu shortcuts",
               -1, &rNote, DT_LEFT | DT_VCENTER | DT_SINGLELINE);
 
     /* Primary electric-blue install button */
@@ -1000,7 +1087,7 @@ static void paint_page_installing(HDC hdc) {
         L"Stop running background instances",
         L"Extract A42 ACPI+ & Configurator",
         g_opt_driver ? L"Install official signed ATK0100 driver" : L"Driver installation (skipped)",
-        L"Configure Windows startup & uninstaller"
+        L"Register Control Panel, startup & uninstaller"
     };
     paint_progress_steps(hdc, steps, 4);
 }
@@ -1038,8 +1125,8 @@ static void paint_page_done(HDC hdc) {
 
     WCHAR summary[320];
     swprintf(summary, 320,
-             L"Installed %ls builds of A42 ACPI+ and A42 ACPI+ Configurator.\n"
-             L"Right-click the A42 ACPI+ icon in your System Tray anytime to open Configurator, toggle flyouts, or test Wireless LED.",
+             L"Installed %ls A42 ACPI+ and registered A42 ACPI+ Configurator in Windows Control Panel (Hardware and Sound).\n"
+             L"You can also right-click the A42 ACPI+ System Tray icon anytime.",
              g_is_64_os ? L"64-bit" : L"32-bit");
     SetTextColor(hdc, RGB(214, 232, 250));
     RECT rs = { card.left + S(58), card.top + S(14), card.right - S(16), card.bottom - S(12) };
@@ -1124,7 +1211,7 @@ static void paint_page_uninst_confirm(HDC hdc) {
     swprintf(msg, 512,
              L"This will completely remove A42 ACPI+ and A42 ACPI+ Configurator from:\n%ls\n\n"
              L"• Stops any running A42 ACPI+ process\n"
-             L"• Removes automatic Windows startup & Apps & Features entry\n"
+             L"• Removes Control Panel item, Windows startup & Apps & Features entry\n"
              L"• Deletes installed application files\n\n"
              L"The official signed ASUS ATK0100 driver remains safely in Windows Driver Store.",
              g_install_dir);

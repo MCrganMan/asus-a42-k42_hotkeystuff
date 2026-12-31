@@ -30,8 +30,8 @@ BEGIN
             VALUE "CompanyName",      "MCrganMan"
             VALUE "FileDescription",  "A42 ACPI+ Background Hotkey & LED Utility"
             VALUE "FileVersion",      "1.5.0.0"
-            VALUE "InternalName",     "A42AcpiPlus"
-            VALUE "OriginalFilename", "A42AcpiPlus.exe"
+            VALUE "InternalName",     "A42ACPIPlus"
+            VALUE "OriginalFilename", "A42ACPIPlus.exe"
             VALUE "ProductName",      "A42 ACPI+"
             VALUE "ProductVersion",   "1.5.0"
         END

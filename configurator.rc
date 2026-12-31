@@ -20,8 +20,8 @@ BEGIN
             VALUE "CompanyName",      "MCrganMan"
             VALUE "FileDescription",  "A42 ACPI+ Configurator"
             VALUE "FileVersion",      "1.5.0.0"
-            VALUE "InternalName",     "A42AcpiPlusConfigurator"
-            VALUE "OriginalFilename", "A42AcpiPlusConfigurator.exe"
+            VALUE "InternalName",     "A42ACPIPlus_Configurator"
+            VALUE "OriginalFilename", "A42ACPIPlus_Configurator.exe"
             VALUE "ProductName",      "A42 ACPI+ Configurator"
             VALUE "ProductVersion",   "1.5.0"
         END
